@@ -18,7 +18,7 @@ function makeId(prefix) {
 function makeBookingCode() {
   const ymd = new Date().toISOString().slice(0, 10).replace(/-/g, "");
   const rand = Math.floor(1000 + Math.random() * 9000);
-  return `SB-${ymd}-${rand}`;
+  return `FR-${ymd}-${rand}`;
 }
 
 function makeReceiptNo() {
@@ -188,7 +188,7 @@ async function sendMail(env, to, subject, text) {
       "content-type": "application/json",
     },
     body: JSON.stringify({
-      from: "SHARE SALON <info@share-salon-tokyo.com>",
+      from: env.MAIL_FROM || "FOREST RODE <info@share-salon-tokyo.com>",
       to: [to],
       subject,
       text,
@@ -216,11 +216,11 @@ async function hashPassword(password, saltHex = null) {
   return { saltHex: resolvedSaltHex, hashHex };
 }
 
-// 振り分け番号を生成するヘルパー（例: SB-2026-4821）
+// 振り分け番号を生成するヘルパー（例: FR-2026-4821）
 function generateOwnerCode() {
   const year = new Date().getFullYear();
   const rand = Math.floor(1000 + Math.random() * 9000);
-  return `SB-${year}-${rand}`;
+  return `FR-${year}-${rand}`;
 }
 
 // ---- アクセス回数の制限（総当たり・連続アクセス対策） ----
@@ -268,6 +268,15 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
     const method = request.method;
+    // 同時に受けられる数（capacity）の列を、なければ追加する（初回のみ）
+    if (path.startsWith("/api/") && !globalThis.__capChecked) {
+      globalThis.__capChecked = true;
+      try { await env.DB.prepare("ALTER TABLE published_salons ADD COLUMN capacity INTEGER DEFAULT 1").run(); } catch (_) {}
+      try { await env.DB.prepare("ALTER TABLE salon_closures ADD COLUMN capacity INTEGER").run(); } catch (_) {}
+      try { await env.DB.prepare("ALTER TABLE salon_closures ADD COLUMN hour_caps TEXT").run(); } catch (_) {}
+    }
+    const parseHourCaps = (txt) => { try { const o = JSON.parse(txt || "{}"); return o && typeof o === "object" && !Array.isArray(o) ? o : {}; } catch { return {}; } };
+    const capOf = (v) => { const n = Math.floor(Number(v)); return Number.isFinite(n) && n >= 1 ? Math.min(n, 99) : 1; };
     const ip = request.headers.get("cf-connecting-ip") || "unknown";
     const tooMany = () => json({ ok: false, error: "アクセスが多すぎます。しばらくしてから、もう一度お試しください" }, 429);
 
@@ -354,20 +363,20 @@ export default {
 
         const prompt =
           target === "rules"
-            ? `レンタルサロンの「入室方法・ご利用ルール」を、箇条書き5〜7項目の日本語で作成してください。
-サロン名: ${salon.name || ""}
+            ? `貸切サウナ・酵素風呂の「入室方法・ご利用ルール」を、箇条書き5〜7項目の日本語で作成してください。
+施設名: ${salon.name || ""}
 エリア: ${salon.area || ""}
 設備: ${salon.amenities || ""}
 オーナーのメモ: ${salon.rules || ""}`
-            : `レンタルサロンの「お部屋・空間の紹介文」を、上品で信頼感のある日本語で150〜250文字で作成してください。
-サロン名: ${salon.name || ""}
+            : `貸切サウナ・酵素風呂の「お部屋・空間の紹介文」を、上品で信頼感のある日本語で150〜250文字で作成してください。
+施設名: ${salon.name || ""}
 エリア・最寄駅: ${salon.area || ""} ${salon.station || ""}
 1時間料金: ${salon.price || ""}円
 ジャンル: ${salon.genre || ""}
 設備: ${salon.amenities || ""}
 オーナーのメモ: ${salon.description || ""}`;
 
-        const systemPrompt = `あなたはレンタルサロンの掲載文を書く日本語のライターです。
+        const systemPrompt = `あなたは貸切サウナ・酵素風呂の掲載文を書く日本語のライターです。
 - オーナーのメモがある場合は、その意味と事実を変えずに、読みやすく上品な文章に整えてください。
 - 入力にない設備・条件・事実を勝手に付け足さないでください。誇張もしないでください。
 - 前置きや解説は書かず、本文のみを出力してください。`;
@@ -422,7 +431,7 @@ export default {
       }
     }
 
-    // ---- サロン一覧 ----
+    // ---- 施設一覧 ----
     if (path === "/api/salons" && method === "GET") {
       try {
         const rows = await env.DB.prepare(
@@ -453,7 +462,7 @@ export default {
           rating: ratingMap[r.id] ? ratingMap[r.id].rating : 0,
           reviewCount: ratingMap[r.id] ? ratingMap[r.id].n : 0,
           availabilityBadge: r.availability_badge || "本日空きあり",
-          genres: safeJsonArray(r.genres_json, ["エステ・リラク"]),
+          genres: safeJsonArray(r.genres_json, ["個室サウナ"]),
           equipment: safeJsonArray(r.equipment_json, ["完全個室"]),
           image:
             r.image_url ||
@@ -464,14 +473,15 @@ export default {
           freeAmenities: safeJsonArray(r.free_amenities_json, []),
           entryRules: r.entry_rules || "",
           bookedHours: safeJsonArray(r.booked_hours_json, []),
+          capacity: capOf(r.capacity),
         }));
         return json({ ok: true, salons });
       } catch (e) {
-        return json({ ok: false, error: "サロン一覧の取得に失敗しました" }, 500);
+        return json({ ok: false, error: "施設一覧の取得に失敗しました" }, 500);
       }
     }
 
-    // ---- サロン登録（ログイン必須） ----
+    // ---- 施設登録（ログイン必須） ----
     if (path === "/api/salons" && method === "POST") {
       try {
         if (!(await verifyAdminToken(request, env))) {
@@ -483,17 +493,17 @@ export default {
         const station = s(b.station, 120);
         const pricePerHour = Number(b.pricePerHour);
         if (!name || !area || !station || !Number.isFinite(pricePerHour) || pricePerHour <= 0) {
-          return json({ ok: false, error: "サロン名・エリア・最寄り駅・1時間料金は必須です" }, 400);
+          return json({ ok: false, error: "施設名・エリア・最寄り駅・1時間料金は必須です" }, 400);
         }
         const genres =
           Array.isArray(b.genres) && b.genres.length
             ? b.genres.map((x) => s(x, 50))
-            : ["エステ・リラク"];
+            : ["個室サウナ"];
         const equipment = Array.isArray(b.equipment) ? b.equipment.map((x) => s(x, 50)) : [];
         const freeAmenities =
           Array.isArray(b.freeAmenities) && b.freeAmenities.length
             ? b.freeAmenities.map((x) => s(x, 120))
-            : ["施術スペース設備完備"];
+            : ["ご利用スペース設備完備"];
         const bookedHours = Array.isArray(b.bookedHours)
           ? b.bookedHours.map((x) => s(x, 20))
           : [];
@@ -526,7 +536,7 @@ export default {
             JSON.stringify(equipment),
             imageUrl,
             imageKey,
-            s(b.description, 1000) || "プライベートサロン空間です。",
+            s(b.description, 1000) || "プライベート施設空間です。",
             JSON.stringify(freeAmenities),
             s(b.entryRules, 1000) || "ご予約時間に合わせてご入室・ご退室ください。",
             JSON.stringify(bookedHours),
@@ -535,6 +545,7 @@ export default {
           )
           .run();
         const newId = ins.meta?.last_row_id;
+        try { await env.DB.prepare("UPDATE published_salons SET capacity = ? WHERE id = ?").bind(capOf(b.capacity), newId).run(); } catch (_) {}
                 try {
           const rawTok = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").split(".")[0];
           const tokData = JSON.parse(atob(rawTok));
@@ -555,7 +566,7 @@ export default {
 
         return json({ ok: true, id: ins.meta?.last_row_id, imageUrl }, 201);
       } catch (e) {
-        return json({ ok: false, error: "サロン情報の保存に失敗しました" }, 500);
+        return json({ ok: false, error: "施設情報の保存に失敗しました" }, 500);
       }
     }
 
@@ -600,7 +611,7 @@ export default {
       )
       .run();
 
-    const adminUrl = "https://salon-base.emikurekura.workers.dev/admin.html";
+    const adminUrl = "https://forest-road.emikurekura.workers.dev/admin.html";
 
     // 運営宛て通知メール（パスワードは記載せず、番号と管理画面URLを案内）
     try {
@@ -609,20 +620,37 @@ export default {
           "新しい掲載エントリーが届きました。",
           "",
           `会員番号: ${ownerCode}`,
-          `サロン名: ${salon}`,
+          `施設名: ${salon}`,
           `担当者: ${person}`,
           `エリア: ${s(b.area, 200)}`,
           `メール: ${email}`,
           `電話: ${phone}`,
           "",
-          "▼ 管理画面（SHARE SALON Owner Console）",
+          "▼ 管理画面（FOREST RODE Owner Console）",
           adminUrl
         ].join("\n");
 
-        await sendMail(env, env.NOTIFY_EMAIL, `【SHARE SALON】新規エントリー（${ownerCode}）：${salon}`, adminText);
+        await sendMail(env, env.NOTIFY_EMAIL, `【FOREST RODE】新規エントリー（${ownerCode}）：${salon}`, adminText);
       }
     } catch (mailErr) {
       console.error("Notify mail error:", mailErr);
+    }
+
+    // オーナー本人へ会員番号をメールでお知らせ（パスワードは記載しない）
+    try {
+      if (env.RESEND_API_KEY && email) {
+        await sendMail(env, email, "【FOREST RODE】オーナー会員番号のご案内", [
+          "FOREST RODE へのご登録ありがとうございます。",
+          "",
+          `会員番号: ${ownerCode}`,
+          `施設名: ${salon}`,
+          "",
+          "管理画面で、この会員番号と、登録時に設定したパスワードでログインしてください。",
+          adminUrl,
+        ].join("\n"));
+      }
+    } catch (mailErr2) {
+      console.error("Owner mail error:", mailErr2);
     }
 
     // フロント側へ「会員番号」と「管理画面URL」を返して誘導しやすくする
@@ -665,7 +693,7 @@ if (path === "/api/owner/withdraw" && method === "POST") {
         error: "これからの日程で支払い済みの予約が " + future.n + " 件あります。予約日を過ぎてから、または運営へご連絡のうえ退会してください。",
       }, 409);
     }
-    // サロンと関連データを削除し、オーナー登録を削除
+    // 施設と関連データを削除し、オーナー登録を削除
     const sals = await env.DB.prepare("SELECT id FROM published_salons WHERE owner_email = ?").bind(row.email || "").all();
     for (const sl of sals?.results || []) {
       await env.DB.prepare("DELETE FROM salon_photos WHERE salon_id = ?").bind(sl.id).run();
@@ -678,16 +706,16 @@ if (path === "/api/owner/withdraw" && method === "POST") {
     try {
       if (env.RESEND_API_KEY) {
         const body = [
-          "SHARE SALON の退会手続きが完了しました。",
+          "FOREST RODE の退会手続きが完了しました。",
           "",
           "オーナー番号: " + row.owner_code,
-          "サロン名: " + (row.salon_name || ""),
+          "施設名: " + (row.salon_name || ""),
           "担当者: " + (row.person_name || ""),
           "",
-          "掲載していたサロン情報は削除されました。ご利用ありがとうございました。",
+          "掲載していた施設情報は削除されました。ご利用ありがとうございました。",
         ].join("\n");
-        if (row.email) await sendMail(env, row.email, "【SHARE SALON】退会手続きが完了しました", body);
-        if (env.NOTIFY_EMAIL) await sendMail(env, env.NOTIFY_EMAIL, "【SHARE SALON】オーナーが退会しました（" + row.owner_code + "）", body);
+        if (row.email) await sendMail(env, row.email, "【FOREST RODE】退会手続きが完了しました", body);
+        if (env.NOTIFY_EMAIL) await sendMail(env, env.NOTIFY_EMAIL, "【FOREST RODE】オーナーが退会しました（" + row.owner_code + "）", body);
       }
     } catch (e) { console.log("withdraw mail error", String(e)); }
     return json({ ok: true });
@@ -757,7 +785,7 @@ if (path === "/api/owner/login" && method === "POST") {
 
         if (!salonName || !applicantName || !email || !tourDate || !tourTime) {
           return json(
-            { ok: false, error: "サロン名・お名前・メールアドレス・希望日・希望時間を入力してください" },
+            { ok: false, error: "施設名・お名前・メールアドレス・希望日・希望時間を入力してください" },
             400
           );
         }
@@ -791,15 +819,15 @@ if (path === "/api/owner/login" && method === "POST") {
           return json({ ok: false, error: "メール送信設定（RESEND_API_KEY）が未設定です" }, 500);
         }
 
-        const guestSubject = `【SHARE SALON】無料見学（30分）のご予約受付完了：${salonName}`;
+        const guestSubject = `【FOREST RODE】無料見学（30分）のご予約受付完了：${salonName}`;
         const guestText = [
           `${applicantName} 様`,
           "",
-          "SHARE SALON より、無料見学（30分）のご予約を受け付けました。",
+          "FOREST RODE より、無料見学（30分）のご予約を受け付けました。",
           "",
           "■ ご予約内容",
           `予約番号: ${tourId}`,
-          `サロン名: ${salonName}`,
+          `施設名: ${salonName}`,
           `ご希望日時: ${tourDate} ${tourTime}`,
           phone ? `電話番号: ${phone}` : "",
           note ? `備考・ご質問: ${note}` : "",
@@ -817,7 +845,7 @@ if (path === "/api/owner/login" && method === "POST") {
             "新しい無料見学（30分）の予約が入りました。",
             "",
             `予約番号: ${tourId}`,
-            `サロン名: ${salonName}`,
+            `施設名: ${salonName}`,
             `応募者: ${applicantName}`,
             `メール: ${email}`,
             phone ? `電話: ${phone}` : "",
@@ -830,7 +858,7 @@ if (path === "/api/owner/login" && method === "POST") {
           await sendMail(
             env,
             env.NOTIFY_EMAIL,
-            `【SHARE SALON】無料見学予約：${salonName}（${tourDate} ${tourTime}）`,
+            `【FOREST RODE】無料見学予約：${salonName}（${tourDate} ${tourTime}）`,
             adminText
           );
         }
@@ -844,7 +872,7 @@ if (path === "/api/owner/login" && method === "POST") {
         return json({ ok: false, error: err?.message || "見学予約の処理に失敗しました" }, 500);
       }
     }
-          // ---- 自分のサロン一覧（オーナー用） ----
+          // ---- 自分の施設一覧（オーナー用） ----
     if (path === "/api/my-salons" && method === "GET") {
       if (!(await verifyAdminToken(request, env))) {
         return json({ ok: false, error: "認証が必要です" }, 401);
@@ -873,12 +901,12 @@ if (path === "/api/owner/login" && method === "POST") {
       if (!sid) return json({ ok: false, error: "salon_id が必要です" }, 400);
       try {
         if (date) {
-          const r = await env.DB.prepare("SELECT hours FROM salon_closures WHERE salon_id = ? AND date = ?").bind(sid, date).first();
-          return json({ ok: true, hours: r ? JSON.parse(r.hours || "[]") : [] });
+          const r = await env.DB.prepare("SELECT hours, capacity, hour_caps FROM salon_closures WHERE salon_id = ? AND date = ?").bind(sid, date).first();
+          return json({ ok: true, hours: r ? JSON.parse(r.hours || "[]") : [], capacity: r && r.capacity ? Number(r.capacity) : null, hourCaps: r ? parseHourCaps(r.hour_caps) : {} });
         }
         const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
-        const rows = await env.DB.prepare("SELECT date, hours FROM salon_closures WHERE salon_id = ? AND date >= ? ORDER BY date").bind(sid, today).all();
-        return json({ ok: true, closures: (rows.results || []).map((x) => ({ date: x.date, hours: JSON.parse(x.hours || "[]") })) });
+        const rows = await env.DB.prepare("SELECT date, hours, capacity, hour_caps FROM salon_closures WHERE salon_id = ? AND date >= ? ORDER BY date").bind(sid, today).all();
+        return json({ ok: true, closures: (rows.results || []).map((x) => ({ date: x.date, hours: JSON.parse(x.hours || "[]"), capacity: x.capacity ? Number(x.capacity) : null, hasHourCaps: Object.keys(parseHourCaps(x.hour_caps)).length > 0 })) });
       } catch (e) {
         return json({ ok: false, error: "取得に失敗しました" }, 500);
       }
@@ -939,8 +967,8 @@ if (path === "/api/owner/login" && method === "POST") {
             await sendMail(
               env,
               bk.owner_email,
-              "【SHARE SALON】新しい口コミが届きました：" + (bk.salon_name || ""),
-              ["「" + (bk.salon_name || "") + "」に、口コミが届きました。", "", "管理画面の「口コミの管理」で内容を確認し、サイトに掲載するかどうかを決めてください。", "https://share-salon-tokyo.com/admin.html", "", "SHARE SALON"].join("\n")
+              "【FOREST RODE】新しい口コミが届きました：" + (bk.salon_name || ""),
+              ["「" + (bk.salon_name || "") + "」に、口コミが届きました。", "", "管理画面の「口コミの管理」で内容を確認し、サイトに掲載するかどうかを決めてください。", "https://forest-road.emikurekura.workers.dev/admin.html", "", "FOREST RODE"].join("\n")
             );
           }
         } catch (e) { console.log("review mail error", String(e)); }
@@ -1007,14 +1035,22 @@ if (path === "/api/owner/login" && method === "POST") {
       if (!sid || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return json({ ok: false, error: "salon_id と date が必要です" }, 400);
       try {
         const closed = new Set();
-        const cl = await env.DB.prepare("SELECT hours FROM salon_closures WHERE salon_id = ? AND date = ?").bind(sid, date).first();
+        const cl = await env.DB.prepare("SELECT hours, capacity, hour_caps FROM salon_closures WHERE salon_id = ? AND date = ?").bind(sid, date).first();
         for (const h of safeJsonArray(cl?.hours, [])) closed.add(h);
         const holdSince = new Date(Date.now() - 35 * 60 * 1000).toISOString();
         const bk = await env.DB.prepare(
           "SELECT hours FROM salon_bookings WHERE salon_id = ? AND date = ? AND (status = 'paid' OR (status = 'pending' AND created_at > ?))"
         ).bind(sid, date, holdSince).all();
-        for (const r of bk.results || []) for (const h of safeJsonArray(r.hours, [])) closed.add(h);
-        return json({ ok: true, closed: Array.from(closed).sort() });
+        const srow = await env.DB.prepare("SELECT capacity FROM published_salons WHERE id = ?").bind(sid).first();
+        const cap = cl && cl.capacity ? capOf(cl.capacity) : capOf(srow?.capacity);
+        const cnt = {};
+        for (const r of bk.results || []) for (const h of safeJsonArray(r.hours, [])) cnt[h] = (cnt[h] || 0) + 1;
+        const hcaps = parseHourCaps(cl?.hour_caps);
+        const capAt = (h) => (hcaps[h] ? capOf(hcaps[h]) : cap);
+        for (const h of Object.keys(cnt)) if (cnt[h] >= capAt(h)) closed.add(h);
+        const remaining = {};
+        for (const h of Object.keys(cnt)) remaining[h] = Math.max(0, capAt(h) - cnt[h]);
+        return json({ ok: true, closed: Array.from(closed).sort(), capacity: cap, remaining });
       } catch (e) {
         return json({ ok: false, error: "取得に失敗しました" }, 500);
       }
@@ -1031,7 +1067,7 @@ if (path === "/api/owner/login" && method === "POST") {
         const date = String(body.date || "");
         const hours = Array.isArray(body.hours) ? body.hours.filter((h) => /^\d{2}:\d{2}$/.test(h)) : [];
         if (!sid || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-          return json({ ok: false, error: "サロンと日付を選んでください" }, 400);
+          return json({ ok: false, error: "施設と日付を選んでください" }, 400);
         }
         const rawTok = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").split(".")[0];
         const tok = JSON.parse(atob(rawTok));
@@ -1039,13 +1075,21 @@ if (path === "/api/owner/login" && method === "POST") {
           const ow = await env.DB.prepare("SELECT email FROM owner_entries WHERE id = ?").bind(tok.owner_id).first();
           const sal = await env.DB.prepare("SELECT owner_email FROM published_salons WHERE id = ?").bind(sid).first();
           if (!ow?.email || !sal || sal.owner_email !== ow.email) {
-            return json({ ok: false, error: "このサロンは編集できません" }, 403);
+            return json({ ok: false, error: "この施設は編集できません" }, 403);
           }
         }
-        if (hours.length === 0) {
+        const dayCap = (body.capacity === null || body.capacity === undefined || body.capacity === "") ? null : capOf(body.capacity);
+        const hc = {};
+        if (body.hourCaps && typeof body.hourCaps === "object") {
+          for (const k of Object.keys(body.hourCaps)) {
+            if (/^\d{2}:\d{2}$/.test(k) && body.hourCaps[k] !== null && body.hourCaps[k] !== "" && Number.isFinite(Number(body.hourCaps[k]))) hc[k] = capOf(body.hourCaps[k]);
+          }
+        }
+        const hcTxt = Object.keys(hc).length ? JSON.stringify(hc) : null;
+        if (hours.length === 0 && dayCap === null && !hcTxt) {
           await env.DB.prepare("DELETE FROM salon_closures WHERE salon_id = ? AND date = ?").bind(sid, date).run();
         } else {
-          await env.DB.prepare("INSERT OR REPLACE INTO salon_closures (salon_id, date, hours) VALUES (?, ?, ?)").bind(sid, date, JSON.stringify(hours)).run();
+          await env.DB.prepare("INSERT OR REPLACE INTO salon_closures (salon_id, date, hours, capacity, hour_caps) VALUES (?, ?, ?, ?, ?)").bind(sid, date, JSON.stringify(hours), dayCap, hcTxt).run();
         }
         return json({ ok: true });
       } catch (e) {
@@ -1059,8 +1103,8 @@ if (path === "/api/owner/login" && method === "POST") {
     }
     if (path === "/admin.webmanifest" && method === "GET") {
       return new Response(JSON.stringify({
-        name: "SHARE SALON オーナー管理",
-        short_name: "SHARE SALON",
+        name: "FOREST RODE オーナー管理",
+        short_name: "FOREST RODE",
         start_url: "/admin.html",
         scope: "/",
         display: "standalone",
@@ -1144,7 +1188,7 @@ if (path === "/api/owner/login" && method === "POST") {
         if (!acct) {
           const created = await stripeV2("POST", "/core/accounts", {
             contact_email: ow.email || undefined,
-            display_name: ow.salon_name || "SHARE SALON Owner",
+            display_name: ow.salon_name || "FOREST RODE Owner",
             dashboard: "express",
             identity: { country: "jp" },
             defaults: {
@@ -1260,17 +1304,17 @@ if (path === "/api/owner/login" && method === "POST") {
           return json({ ok: false, error: "利用規約・キャンセルポリシーへの同意が必要です" }, 400);
         }
         if (!m || !/^\d{4}-\d{2}-\d{2}$/.test(date) || hours.length === 0 || !guestName) {
-          return json({ ok: false, error: "サロン・日付・時間・お名前を確認してください" }, 400);
+          return json({ ok: false, error: "施設・日付・時間・お名前を確認してください" }, 400);
         }
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail)) {
           return json({ ok: false, error: "メールアドレスの形式が正しくありません" }, 400);
         }
         const salonId = Number(m[1]);
-        const salon = await env.DB.prepare("SELECT id, name, price_per_hour, owner_email, booked_hours_json FROM published_salons WHERE id = ?").bind(salonId).first();
-        if (!salon) return json({ ok: false, error: "サロンが見つかりません" }, 404);
+        const salon = await env.DB.prepare("SELECT id, name, price_per_hour, owner_email, booked_hours_json, capacity FROM published_salons WHERE id = ?").bind(salonId).first();
+        if (!salon) return json({ ok: false, error: "施設が見つかりません" }, 404);
 
         const fixedClosed = safeJsonArray(salon.booked_hours_json, []);
-        const cl = await env.DB.prepare("SELECT hours FROM salon_closures WHERE salon_id = ? AND date = ?").bind(salonId, date).first();
+        const cl = await env.DB.prepare("SELECT hours, capacity, hour_caps FROM salon_closures WHERE salon_id = ? AND date = ?").bind(salonId, date).first();
         const dayClosed = cl ? safeJsonArray(cl.hours, []) : [];
         if (hours.some((h) => fixedClosed.includes(h) || dayClosed.includes(h))) {
           return json({ ok: false, error: "選択した時間に、お受けできない枠があります" }, 409);
@@ -1279,20 +1323,23 @@ if (path === "/api/owner/login" && method === "POST") {
         const taken = await env.DB.prepare(
           "SELECT hours FROM salon_bookings WHERE salon_id = ? AND date = ? AND (status = 'paid' OR (status = 'pending' AND created_at > ?))"
         ).bind(salonId, date, holdSince).all();
+        const usedCnt = {};
         for (const row of taken.results || []) {
-          const used = safeJsonArray(row.hours, []);
-          if (hours.some((h) => used.includes(h))) {
-            return json({ ok: false, error: "選択した時間は、すでに予約されています" }, 409);
-          }
+          for (const h of safeJsonArray(row.hours, [])) usedCnt[h] = (usedCnt[h] || 0) + 1;
+        }
+        const capNow = cl && cl.capacity ? capOf(cl.capacity) : capOf(salon.capacity);
+        const hcapsC = parseHourCaps(cl?.hour_caps);
+        if (hours.some((h) => (usedCnt[h] || 0) >= (hcapsC[h] ? capOf(hcapsC[h]) : capNow))) {
+          return json({ ok: false, error: "選択した時間は、すでに満席です" }, 409);
         }
 
         const ow = await env.DB.prepare("SELECT stripe_account_id FROM owner_entries WHERE email = ? AND stripe_account_id IS NOT NULL LIMIT 1").bind(salon.owner_email || "").first();
         if (!ow?.stripe_account_id) {
-          return json({ ok: false, error: "このサロンは、現在オンライン決済に対応していません" }, 400);
+          return json({ ok: false, error: "この施設は、現在オンライン決済に対応していません" }, 400);
         }
         const tinfo = await getTransfersInfo(ow.stripe_account_id);
         if (!tinfo.active) {
-          return json({ ok: false, error: "このサロンの受け取り設定が、まだ完了していません。オーナーにご連絡ください" }, 400);
+          return json({ ok: false, error: "この施設の受け取り設定が、まだ完了していません。オーナーにご連絡ください" }, 400);
         }
 
         const total = Number(salon.price_per_hour) * hours.length;
@@ -1429,27 +1476,27 @@ if (path === "/api/owner/login" && method === "POST") {
         const yen = (n) => "¥" + Number(n).toLocaleString();
         const guestText = [
           `${bk.guest_name} 様`, "", "ご予約のキャンセルを受け付けました。", "",
-          `予約番号: ${bk.booking_code}`, `サロン: ${bk.salon_name}`, `ご利用日時: ${when}`,
+          `予約番号: ${bk.booking_code}`, `施設: ${bk.salon_name}`, `ご利用日時: ${when}`,
           `お支払い済み金額: ${yen(plan.amount)}`,
-          reason === "owner" ? "キャンセルの理由: サロン（オーナー）のご都合" : `キャンセル料: ${yen(plan.cancel_fee)}（${plan.percent}％）`,
+          reason === "owner" ? "キャンセルの理由: 施設（オーナー）のご都合" : `キャンセル料: ${yen(plan.cancel_fee)}（${plan.percent}％）`,
           `ご返金額: ${yen(plan.refund)}`, "",
           plan.refund > 0 ? REFUND_NOTE : "今回は、キャンセル料が利用料金の全額のため、ご返金はありません。", "",
-          "詳しくは、https://share-salon-tokyo.com/terms.html#cancel をご確認ください。", "",
-          "SHARE SALON", "運営者：宮田絵美　TEL 070-2395-9365",
+          "詳しくは、https://forest-road.emikurekura.workers.dev/terms.html#cancel をご確認ください。", "",
+          "FOREST RODE", "運営者：宮田絵美　TEL 070-2395-9365",
         ].join("\n");
         const ownerText = [
           "ご予約がキャンセルされました。", "",
-          `予約番号: ${bk.booking_code}`, `サロン: ${bk.salon_name}`, `ご利用日時: ${when}`,
+          `予約番号: ${bk.booking_code}`, `施設: ${bk.salon_name}`, `ご利用日時: ${when}`,
           reason === "owner" ? "キャンセルの理由: オーナーのご都合" : `キャンセル料: ${yen(plan.cancel_fee)}（${plan.percent}％）`,
           reason === "owner"
             ? `お客様へ全額（${yen(plan.refund)}）を返金しました。運営手数料 ${yen(plan.owner_bill)} は返金できないため、運営より別途ご連絡します。`
             : `お受け取り額: ${yen(plan.owner_receives)}（キャンセル料から、運営手数料 ${yen(plan.platform_fee)} を差し引いた額）`,
-          "", "この予約の時間は、空き枠に戻りました。", "", "SHARE SALON",
+          "", "この予約の時間は、空き枠に戻りました。", "", "FOREST RODE",
         ].join("\n");
         try {
-          if (bk.guest_email) await sendMail(env, bk.guest_email, "【SHARE SALON】ご予約をキャンセルしました", guestText);
-          if (bk.owner_email) await sendMail(env, bk.owner_email, `【SHARE SALON】予約がキャンセルされました：${bk.salon_name}`, ownerText);
-          if (env.NOTIFY_EMAIL && env.NOTIFY_EMAIL !== bk.owner_email) await sendMail(env, env.NOTIFY_EMAIL, `【SHARE SALON】（運営控え）予約キャンセル：${bk.salon_name}`, ownerText);
+          if (bk.guest_email) await sendMail(env, bk.guest_email, "【FOREST RODE】ご予約をキャンセルしました", guestText);
+          if (bk.owner_email) await sendMail(env, bk.owner_email, `【FOREST RODE】予約がキャンセルされました：${bk.salon_name}`, ownerText);
+          if (env.NOTIFY_EMAIL && env.NOTIFY_EMAIL !== bk.owner_email) await sendMail(env, env.NOTIFY_EMAIL, `【FOREST RODE】（運営控え）予約キャンセル：${bk.salon_name}`, ownerText);
         } catch (_) {}
         return { status: 200, body: { ok: true, plan, refund_note: plan.refund > 0 ? REFUND_NOTE : "" } };
       } catch (e) {
@@ -1517,6 +1564,73 @@ if (path === "/api/owner/login" && method === "POST") {
       return json(r.body, r.status);
     }
 
+    // 支払い完了後の処理（予約を確定し、メールを送る）。Webhookと、戻り時の確認の両方から使う
+    const fulfillPaid = async (bookingId) => {
+          const bk = await env.DB.prepare("SELECT * FROM salon_bookings WHERE id = ?").bind(bookingId).first();
+          if (bk && bk.status !== "paid") {
+            await env.DB.prepare("UPDATE salon_bookings SET status = 'paid' WHERE id = ?").bind(bookingId).run();
+            const hrs = safeJsonArray(bk.hours, []).join(" / ");
+            const [yy, mm, dd] = String(bk.date).split("-");
+            const when = `${yy}年${Number(mm)}月${Number(dd)}日 ${hrs}`;
+            const guestText = [
+              `${bk.guest_name} 様`, "", "ご予約とお支払いが完了しました。", "",
+              `予約番号: ${bk.booking_code}`, `施設: ${bk.salon_name}`, `ご利用日時: ${when}`,
+              `お支払い金額: ¥${Number(bk.amount_jpy).toLocaleString()}`, "",
+              "【キャンセルについて】",
+              "ご利用開始日時を基準に、次のキャンセル料がかかります。",
+              "・8日前まで：無料",
+              "・7日前〜4日前：利用料金の30％",
+              "・3日前〜2日前：利用料金の50％",
+              "・前日：利用料金の80％",
+              "・当日・無断キャンセル：利用料金の100％",
+              "※ キャンセル料が発生する場合、運営の手数料（利用料金の20％）は返金できません。",
+              "【キャンセルのお手続き】",
+              "https://forest-road.emikurekura.workers.dev/cancel-booking.html で、予約番号とこのメールアドレスを入力すると、ご自身でキャンセルでき、返金（該当する場合）も自動で手続きされます。",
+              "※ ご返金は、カード会社の処理により、カード明細への反映まで、通常5〜10営業日（約1〜2週間）、長い場合は数週間かかります。",
+              "※ お電話（070-2395-9365）、またはメール（info@share-salon-tokyo.com）でも、お受けします。",
+              "詳しくは、https://forest-road.emikurekura.workers.dev/terms.html#cancel をご確認ください。", "",
+              "ご利用後、施設の詳細ページの「口コミを書く」から、この予約番号で口コミをご投稿いただけます。", "",
+              "お問い合わせ：info@share-salon-tokyo.com", "FOREST RODE",
+              "運営者：宮田絵美　TEL 070-2395-9365",
+            ].join("\n");
+            const ownRow = await env.DB.prepare("SELECT owner_code FROM owner_entries WHERE email = ? ORDER BY id ASC LIMIT 1").bind(bk.owner_email || "").first();
+            const ownerText = [
+              "新しい予約（お支払い済み）が入りました。", "",
+              ownRow?.owner_code ? `会員番号: ${ownRow.owner_code}` : "",
+              `予約番号: ${bk.booking_code}`, `施設: ${bk.salon_name}`, `ご利用日時: ${when}`,
+              `お支払い金額: ¥${Number(bk.amount_jpy).toLocaleString()}`,
+              `運営手数料: ¥${Number(bk.fee_jpy).toLocaleString()}`,
+              `お受け取り予定額: ¥${(Number(bk.amount_jpy) - Number(bk.fee_jpy)).toLocaleString()}`, "",
+              `お客様: ${bk.guest_name} 様`, `メール: ${bk.guest_email}`, bk.guest_phone ? `電話: ${bk.guest_phone}` : "", "", "FOREST RODE",
+            ].filter((x) => x !== "").join("\n");
+            await sendMail(env, bk.guest_email, "【FOREST RODE】ご予約・お支払いが完了しました", guestText);
+            const adminEmail = env.NOTIFY_EMAIL || "";
+            const toOwner = bk.owner_email || adminEmail;
+            if (toOwner) await sendMail(env, toOwner, `【FOREST RODE】新規予約（支払い済み）：${bk.salon_name}`, ownerText);
+            if (adminEmail && adminEmail !== toOwner) await sendMail(env, adminEmail, `【FOREST RODE】（運営控え）新規予約：${bk.salon_name}`, ownerText);
+          }
+    };
+
+    // ---- 支払い完了の確認（お客様が決済後に戻ったとき。Webhookが届かなくても確定する） ----
+    if (path === "/api/booking/confirm" && method === "POST") {
+      try {
+        const b = await request.json().catch(() => ({}));
+        const code = String(b.code || "").trim();
+        if (!code) return json({ ok: false, error: "予約番号が必要です" }, 400);
+        const bk = await env.DB.prepare("SELECT id, status, stripe_session_id FROM salon_bookings WHERE booking_code = ?").bind(code).first();
+        if (!bk) return json({ ok: false, error: "予約が見つかりません" }, 404);
+        if (bk.status === "pending" && bk.stripe_session_id) {
+          const ss = await stripeFetch("GET", "/checkout/sessions/" + encodeURIComponent(bk.stripe_session_id));
+          if (ss && ss.payment_status === "paid") await fulfillPaid(bk.id);
+        }
+        const now = await env.DB.prepare("SELECT status FROM salon_bookings WHERE id = ?").bind(bk.id).first();
+        return json({ ok: true, status: now?.status || bk.status });
+      } catch (e) {
+        console.log("confirm error", String(e));
+        return json({ ok: false, error: String(e?.message || e) }, 500);
+      }
+    }
+
     // ---- Stripe からの支払い完了通知（Webhook） ----
     if (path === "/api/stripe/webhook" && method === "POST") {
       try {
@@ -1539,49 +1653,7 @@ if (path === "/api/owner/login" && method === "POST") {
           await env.DB.prepare("UPDATE salon_bookings SET status = 'expired' WHERE id = ? AND status = 'pending'").bind(bookingId).run();
         }
         if (event.type === "checkout.session.completed" && bookingId && obj.payment_status === "paid") {
-          const bk = await env.DB.prepare("SELECT * FROM salon_bookings WHERE id = ?").bind(bookingId).first();
-          if (bk && bk.status !== "paid") {
-            await env.DB.prepare("UPDATE salon_bookings SET status = 'paid' WHERE id = ?").bind(bookingId).run();
-            const hrs = safeJsonArray(bk.hours, []).join(" / ");
-            const [yy, mm, dd] = String(bk.date).split("-");
-            const when = `${yy}年${Number(mm)}月${Number(dd)}日 ${hrs}`;
-            const guestText = [
-              `${bk.guest_name} 様`, "", "ご予約とお支払いが完了しました。", "",
-              `予約番号: ${bk.booking_code}`, `サロン: ${bk.salon_name}`, `ご利用日時: ${when}`,
-              `お支払い金額: ¥${Number(bk.amount_jpy).toLocaleString()}`, "",
-              "【キャンセルについて】",
-              "ご利用開始日時を基準に、次のキャンセル料がかかります。",
-              "・8日前まで：無料",
-              "・7日前〜4日前：利用料金の30％",
-              "・3日前〜2日前：利用料金の50％",
-              "・前日：利用料金の80％",
-              "・当日・無断キャンセル：利用料金の100％",
-              "※ キャンセル料が発生する場合、運営の手数料（利用料金の20％）は返金できません。",
-              "【キャンセルのお手続き】",
-              "https://share-salon-tokyo.com/cancel-booking.html で、予約番号とこのメールアドレスを入力すると、ご自身でキャンセルでき、返金（該当する場合）も自動で手続きされます。",
-              "※ ご返金は、カード会社の処理により、カード明細への反映まで、通常5〜10営業日（約1〜2週間）、長い場合は数週間かかります。",
-              "※ お電話（070-2395-9365）、またはメール（info@share-salon-tokyo.com）でも、お受けします。",
-              "詳しくは、https://share-salon-tokyo.com/terms.html#cancel をご確認ください。", "",
-              "ご利用後、サロンの詳細ページの「口コミを書く」から、この予約番号で口コミをご投稿いただけます。", "",
-              "お問い合わせ：info@share-salon-tokyo.com", "SHARE SALON",
-              "運営者：宮田絵美　TEL 070-2395-9365",
-            ].join("\n");
-            const ownRow = await env.DB.prepare("SELECT owner_code FROM owner_entries WHERE email = ? ORDER BY id ASC LIMIT 1").bind(bk.owner_email || "").first();
-            const ownerText = [
-              "新しい予約（お支払い済み）が入りました。", "",
-              ownRow?.owner_code ? `会員番号: ${ownRow.owner_code}` : "",
-              `予約番号: ${bk.booking_code}`, `サロン: ${bk.salon_name}`, `ご利用日時: ${when}`,
-              `お支払い金額: ¥${Number(bk.amount_jpy).toLocaleString()}`,
-              `運営手数料: ¥${Number(bk.fee_jpy).toLocaleString()}`,
-              `お受け取り予定額: ¥${(Number(bk.amount_jpy) - Number(bk.fee_jpy)).toLocaleString()}`, "",
-              `お客様: ${bk.guest_name} 様`, `メール: ${bk.guest_email}`, bk.guest_phone ? `電話: ${bk.guest_phone}` : "", "", "SHARE SALON",
-            ].filter((x) => x !== "").join("\n");
-            await sendMail(env, bk.guest_email, "【SHARE SALON】ご予約・お支払いが完了しました", guestText);
-            const adminEmail = env.NOTIFY_EMAIL || "";
-            const toOwner = bk.owner_email || adminEmail;
-            if (toOwner) await sendMail(env, toOwner, `【SHARE SALON】新規予約（支払い済み）：${bk.salon_name}`, ownerText);
-            if (adminEmail && adminEmail !== toOwner) await sendMail(env, adminEmail, `【SHARE SALON】（運営控え）新規予約：${bk.salon_name}`, ownerText);
-          }
+          await fulfillPaid(bookingId);
         }
         return json({ ok: true });
       } catch (e) {
@@ -1614,7 +1686,7 @@ if (path === "/api/owner/login" && method === "POST") {
       }
     }
 
-    // ---- 自分のサロン（詳細つき・オーナー用） ----
+    // ---- 自分の施設（詳細つき・オーナー用） ----
     if (path === "/api/owner/salons" && method === "GET") {
       if (!(await verifyAdminToken(request, env))) {
         return json({ ok: false, error: "認証が必要です" }, 401);
@@ -1650,6 +1722,7 @@ if (path === "/api/owner/login" && method === "POST") {
           description: r.description || "",
           entryRules: r.entry_rules || "",
           bookedHours: safeJsonArray(r.booked_hours_json, []),
+          capacity: capOf(r.capacity),
           photos: photoMap[r.id] || (r.image_key ? [{ key: r.image_key, url: `/api/images/${encodeURIComponent(r.image_key)}` }] : []),
         }));
         return json({ ok: true, salons });
@@ -1658,7 +1731,7 @@ if (path === "/api/owner/login" && method === "POST") {
       }
     }
 
-    // ---- サロン内容の変更・削除（ログイン必須） ----
+    // ---- 施設内容の変更・削除（ログイン必須） ----
     const salonIdMatch = path.match(/^\/api\/salons\/(\d+)$/);
     if (salonIdMatch && (method === "PUT" || method === "DELETE")) {
       if (!(await verifyAdminToken(request, env))) {
@@ -1669,11 +1742,11 @@ if (path === "/api/owner/login" && method === "POST") {
         const rawTok = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").split(".")[0];
         const tok = JSON.parse(atob(rawTok));
         const sal = await env.DB.prepare("SELECT id, owner_email FROM published_salons WHERE id = ?").bind(sid).first();
-        if (!sal) return json({ ok: false, error: "サロンが見つかりません" }, 404);
+        if (!sal) return json({ ok: false, error: "施設が見つかりません" }, 404);
         if (tok.role !== "admin") {
           const ow = await env.DB.prepare("SELECT email FROM owner_entries WHERE id = ?").bind(tok.owner_id).first();
           if (!ow?.email || sal.owner_email !== ow.email) {
-            return json({ ok: false, error: "このサロンは編集できません" }, 403);
+            return json({ ok: false, error: "この施設は編集できません" }, 403);
           }
         }
 
@@ -1691,9 +1764,9 @@ if (path === "/api/owner/login" && method === "POST") {
         const station = s(b.station, 120) || area;
         const pricePerHour = Number(b.pricePerHour);
         if (!name || !area || !Number.isFinite(pricePerHour) || pricePerHour <= 0) {
-          return json({ ok: false, error: "サロン名・エリア・1時間料金は必須です" }, 400);
+          return json({ ok: false, error: "施設名・エリア・1時間料金は必須です" }, 400);
         }
-        const genres = Array.isArray(b.genres) && b.genres.length ? b.genres.map((x) => s(x, 50)) : ["エステ・リラク"];
+        const genres = Array.isArray(b.genres) && b.genres.length ? b.genres.map((x) => s(x, 50)) : ["個室サウナ"];
         const equipment = Array.isArray(b.equipment) ? b.equipment.map((x) => s(x, 50)) : [];
         const freeAmenities = Array.isArray(b.freeAmenities) ? b.freeAmenities.map((x) => s(x, 120)).filter(Boolean) : [];
         const bookedHours = Array.isArray(b.bookedHours) ? b.bookedHours.map((x) => s(x, 20)) : [];
@@ -1718,6 +1791,9 @@ if (path === "/api/owner/login" && method === "POST") {
           JSON.stringify(freeAmenities), s(b.entryRules, 1000), JSON.stringify(bookedHours),
           nowIso, sid
         ).run();
+        if (b.capacity !== undefined) {
+          try { await env.DB.prepare("UPDATE published_salons SET capacity = ? WHERE id = ?").bind(capOf(b.capacity), sid).run(); } catch (_) {}
+        }
 
         if (imageKeys) {
           await env.DB.prepare("DELETE FROM salon_photos WHERE salon_id = ?").bind(sid).run();
@@ -1805,18 +1881,18 @@ if (path === "/api/owner/login" && method === "POST") {
           "無料見学のリクエストを受け付けました。",
           "オーナーからの返信をお待ちください。",
           "",
-          `サロン: ${salonName}`,
+          `施設: ${salonName}`,
           `希望日時: ${when}`,
           message ? `ご要望: ${message}` : "",
           "",
           "※ このメールは送信専用です。",
-          "SHARE SALON",
+          "FOREST RODE",
         ].filter((x) => x !== "").join("\n");
 
         const ownerText = [
           "無料見学のリクエストが届きました。",
           "",
-          `サロン: ${salonName}`,
+          `施設: ${salonName}`,
           `希望日時: ${when}`,
           "",
           `お名前: ${guestName}`,
@@ -1825,16 +1901,16 @@ if (path === "/api/owner/login" && method === "POST") {
           message ? `ご要望: ${message}` : "",
           "",
           "ご都合を確認のうえ、お客様のメールアドレスへご連絡ください。",
-          "SHARE SALON",
+          "FOREST RODE",
         ].filter((x) => x !== "").join("\n");
 
         const results = [];
-        results.push(await sendMail(env, guestEmail, "【SHARE SALON】無料見学のリクエストを受け付けました", guestText));
+        results.push(await sendMail(env, guestEmail, "【FOREST RODE】無料見学のリクエストを受け付けました", guestText));
         if (toOwner) {
-          results.push(await sendMail(env, toOwner, `【SHARE SALON】無料見学のリクエスト：${salonName}`, ownerText));
+          results.push(await sendMail(env, toOwner, `【FOREST RODE】無料見学のリクエスト：${salonName}`, ownerText));
         }
         if (adminEmail && adminEmail !== toOwner) {
-          results.push(await sendMail(env, adminEmail, `【SHARE SALON】（運営控え）無料見学リクエスト：${salonName}`, ownerText));
+          results.push(await sendMail(env, adminEmail, `【FOREST RODE】（運営控え）無料見学リクエスト：${salonName}`, ownerText));
         }
 
         return json({ ok: true, mail_sent: results.every(Boolean) });
@@ -1842,7 +1918,7 @@ if (path === "/api/owner/login" && method === "POST") {
         return json({ ok: false, error: "見学リクエストの送信に失敗しました" }, 500);
       }
     }
-    // ---- サロン予約リクエスト（予約者・サロンオーナー・運営へメール通知） ----
+    // ---- 施設予約リクエスト（予約者・施設オーナー・運営へメール通知） ----
     if (path === "/api/booking" && method === "POST") {
       try {
         const b = await request.json().catch(() => ({}));
@@ -1862,7 +1938,7 @@ if (path === "/api/owner/login" && method === "POST") {
 
         if (!salonName || !date || hours.length === 0 || !guestName || !guestEmail) {
           return json(
-            { ok: false, error: "サロン情報・利用日時・お名前・メールアドレスは必須です" },
+            { ok: false, error: "施設情報・利用日時・お名前・メールアドレスは必須です" },
             400
           );
         }
@@ -1896,23 +1972,23 @@ if (path === "/api/owner/login" && method === "POST") {
         const adminEmail = env.NOTIFY_EMAIL || "";
         const toOwner = ownerEmail || adminEmail;
 
-        const guestSubject = `【SHARE SALON】予約リクエストを受け付けました：${salonName}`;
+        const guestSubject = `【FOREST RODE】予約リクエストを受け付けました：${salonName}`;
         const guestText = [
           `${guestName} 様`,
           "",
-          "SHARE SALON より、サロン予約リクエストを受け付けました。",
-          "サロンオーナーからの連絡が来るまで今しばらくお待ちください。",
+          "FOREST RODE より、施設予約リクエストを受け付けました。",
+          "施設オーナーからの連絡が来るまで今しばらくお待ちください。",
           "",
           "■ ご予約リクエスト内容",
           `予約番号: ${bookingId}`,
-          `サロン名: ${salonName}`,
+          `施設名: ${salonName}`,
           `利用日: ${date}`,
           `利用時間: ${timesStr}（計${hoursCount}時間）`,
           `お支払い合計: ${totalStr}`,
           guestPhone ? `電話番号: ${guestPhone}` : "",
           "",
           "※ このメールは送信専用です。",
-          "SHARE SALON",
+          "FOREST RODE",
         ]
           .filter((x) => x !== "")
           .join("\n");
@@ -1921,10 +1997,10 @@ if (path === "/api/owner/login" && method === "POST") {
 
         if (toOwner) {
           const ownerText = [
-            "新しいサロン予約リクエストが届きました。",
+            "新しい施設予約リクエストが届きました。",
             "",
             `予約番号: ${bookingId}`,
-            `サロン名: ${salonName}`,
+            `施設名: ${salonName}`,
             `利用日: ${date}`,
             `利用時間: ${timesStr}（計${hoursCount}時間）`,
             `お支払い合計: ${totalStr}`,
@@ -1935,7 +2011,7 @@ if (path === "/api/owner/login" && method === "POST") {
             guestPhone ? `電話: ${guestPhone}` : "",
             "",
             "内容をご確認のうえ、ご予約者へご連絡をお願いいたします。",
-            "SHARE SALON",
+            "FOREST RODE",
           ]
             .filter((x) => x !== "")
             .join("\n");
@@ -1943,17 +2019,17 @@ if (path === "/api/owner/login" && method === "POST") {
           await sendMail(
             env,
             toOwner,
-            `【SHARE SALON】新規予約リクエスト：${salonName}（${date} ${timesStr}）`,
+            `【FOREST RODE】新規予約リクエスト：${salonName}（${date} ${timesStr}）`,
             ownerText
           );
         }
 
         if (adminEmail && adminEmail !== toOwner) {
           const adminText = [
-            "（運営控え）新しいサロン予約リクエストが届きました。",
+            "（運営控え）新しい施設予約リクエストが届きました。",
             "",
             `予約番号: ${bookingId}`,
-            `サロン名: ${salonName}`,
+            `施設名: ${salonName}`,
             `利用日: ${date}`,
             `利用時間: ${timesStr}（計${hoursCount}時間）`,
             `お支払い合計: ${totalStr}`,
@@ -1968,7 +2044,7 @@ if (path === "/api/owner/login" && method === "POST") {
           await sendMail(
             env,
             adminEmail,
-            `【SHARE SALON】（運営控え）予約リクエスト：${salonName}`,
+            `【FOREST RODE】（運営控え）予約リクエスト：${salonName}`,
             adminText
           );
         }
@@ -2090,7 +2166,7 @@ if (path === "/api/owner/login" && method === "POST") {
               "",
               `予約ID: ${bookingId}`,
               `予約コード: ${bookingCode}`,
-              `サロンID: ${space.salon_id}`,
+              `施設ID: ${space.salon_id}`,
               `スペース: ${space.title || space_id}`,
               `開始日時: ${start_at}`,
               `終了日時: ${end_at}`,
@@ -2102,7 +2178,7 @@ if (path === "/api/owner/login" && method === "POST") {
               await sendMail(
                 env,
                 toAddr,
-                `【SHARE SALON】新規予約通知：${space.title || space_id}（${start_at}）`,
+                `【FOREST RODE】新規予約通知：${space.title || space_id}（${start_at}）`,
                 noticeText
               );
             }
