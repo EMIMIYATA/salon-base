@@ -101,27 +101,83 @@
             from { opacity: 0; transform: translateY(8px); }
             to { opacity: 1; transform: translateY(0); }
         }
+
+        /* SHARE SALON: guest homepage hero only */
+        .ss-top{--ink:#24272b;--muted:#56565a;--line:#e9dfc9;background:#f3eee6;color:var(--ink);border-bottom:1px solid var(--line)}
+        .ss-top-inner{max-width:1140px;margin:auto;padding:40px 28px 34px}
+        .ss-top-story{display:grid;grid-template-columns:1.06fr 1fr;align-items:center;gap:48px}
+        .ss-top-copy{padding:8px 0 22px}
+        .ss-top-eyebrow{display:flex;align-items:center;gap:10px;margin:0 0 22px;color:#6b5528;font-size:10px;font-weight:700;letter-spacing:.19em}
+        .ss-top-eyebrow span{width:22px;height:1px;background:#b69955}
+        .ss-top h1{margin:0;font:600 clamp(30px,4.4vw,57px)/1.38 "Noto Serif JP","Hiragino Mincho ProN",serif;letter-spacing:.015em}
+        .ss-top-intro{margin:17px 0 0;color:var(--muted);font-size:14px;line-height:1.9}
+        .ss-top-photo{margin:0;overflow:hidden;border-radius:92px 7px 7px 7px;background:#d9cabc;height:315px}
+        .ss-top-photo img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 55%}
+        .ss-top-search{position:relative;max-width:none;margin-top:22px;padding:11px 15px;border:1px solid var(--line);border-radius:16px;background:#fffcf6;box-shadow:0 10px 28px #50472513}
+        .ss-top-search label{color:#655226}
+        .ss-top-search input,.ss-top-search select{color:var(--ink);min-height:28px}
+        .ss-top-search button{background:#cfc1af;border-radius:10px;min-height:44px;color:#2e281a}
+        .ss-top-search button:hover{background:#c2b29f}
+        .ss-top-search :is(input,select,button):focus-visible,.ss-top-areas button:focus-visible{outline:2px solid #866729;outline-offset:2px}
+        .ss-top-areas{justify-content:flex-start;margin-top:14px;color:var(--muted)}
+        .ss-top-areas button{background:transparent;border-color:#dbccac;color:var(--ink);min-height:32px}
+        @media(max-width:1023px){.ss-top-search>div{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ss-top-search>div>div:first-child,.ss-top-search>div>div:last-child{grid-column:1/-1}.ss-top-search>div>div:not(:last-child){border:1px solid #e5dbce;border-radius:8px;padding:6px 10px;min-width:0}.ss-top-search input,.ss-top-search select{font-size:16px;width:100%}}
+        @media(max-width:640px){.ss-top-inner{padding:21px 16px 20px}.ss-top-story{grid-template-columns:1fr;gap:13px}.ss-top-copy{padding:0}.ss-top-eyebrow{font-size:9px;letter-spacing:.13em;margin-bottom:10px}.ss-top-intro{font-size:12px;line-height:1.7;margin-top:8px}.ss-top-desktop{display:none}.ss-top-photo{height:clamp(126px,39vw,190px);border-radius:48px 6px 6px}.ss-top-photo img{object-position:50% 54%}.ss-top-search{margin-top:12px;padding:9px}.ss-top-areas{gap:6px;margin-top:10px}.ss-top-areas button{padding-inline:9px}}
+
+        /* Ivory and greige navigation and footer; keep all navigation behavior. */
+        .ss-masthead{background:#f8f4edf7;border-bottom-color:#e9e1d2;box-shadow:0 3px 16px #544b2f12;color:#24272b}
+        .ss-masthead .ss-nav{background:#eee8df;border-color:#dfd4c6;box-shadow:none;padding:3px;border-radius:30px}
+        .ss-masthead .ss-nav button{font-weight:600;color:#424346;min-height:38px;box-shadow:none;white-space:nowrap}
+        .ss-masthead .ss-nav button.bg-base-terra{background:#d4c9bb;color:#3f3933}
+        .ss-masthead .ss-login{color:#424346;border-color:#d9c8a2;background:transparent;min-height:36px}
+        .ss-masthead .ss-login:hover{background:#f8f2e5}
+        .ss-masthead :is(a,button):focus-visible,.ss-footer a:focus-visible{outline:2px solid #866729;outline-offset:3px}
+        .ss-footer{background:linear-gradient(150deg,#f9f6ef,#e6ddd1);color:#424346;border-top:1px solid #d8cbb9;position:relative}
+        .ss-footer :is(p,.text-gray-400){color:#57575a}
+        .ss-footer a{color:#36383c;line-height:1.55}
+        .ss-footer a:hover{color:#67501e;text-decoration:underline;text-underline-offset:4px}
+        .ss-footer .ss-footer-links{gap:10px 21px}
+        .ss-footer .ss-footer-links a{display:inline-flex;align-items:center;min-height:38px}
+        .ss-footer>.max-w-7xl>div:first-child{border-bottom-color:#ddd2c3}
+        .ss-masthead .fa-key{color:#7a6336}
+        @media(max-width:1023px){
+          .ss-masthead .ss-masthead-grid{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 6px;padding-block:9px}
+          .ss-masthead .ss-nav{grid-column:1/-1;grid-row:2}
+          .ss-masthead .ss-login{grid-column:2;grid-row:1;font-size:10px;padding-inline:9px;white-space:nowrap}
+          .ss-masthead .ss-brand-link{gap:7px}
+          .ss-masthead .ss-wordmark{font-size:30px}
+          .ss-masthead .ss-brand-sub{font-size:9px;letter-spacing:0}
+        }
+        @media(max-width:370px){.ss-masthead .ss-wordmark{font-size:17px!important}.ss-masthead .ss-brand-sub{font-size:8px}.ss-masthead .ss-login{padding-inline:7px}}
+        @media(max-width:640px){
+          .ss-footer{padding-block:30px}
+          .ss-footer .ss-footer-links{display:grid;grid-template-columns:1fr 1fr;width:100%;gap:4px 12px}
+          .ss-footer .ss-footer-links a{border-bottom:1px solid #ddd2c3}
+        }
+        #view-guest #results-section .text-base-terra{color:#745f49}
+        #view-guest #results-section .bg-base-terraLight{background:#ede5da}
+        #view-guest #results-section .text-base-terraDark{color:#665544}
+        #view-guest #results-section .bg-base-sand{background:#f2ede4}
+        .ss-wordmark{display:inline-block;font:400 36px/1.1 "Great Vibes","Snell Roundhand","Segoe Script",cursive;letter-spacing:.015em;white-space:nowrap;color:#312b20}
+        .ss-footer .ss-wordmark{font-size:36px}
     </style>
 </head>
 <body class="min-h-screen flex flex-col">
 
     <!-- ==================== 1. 共通グローバルヘッダー ==================== -->
-    <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-base-border shadow-sm">
+    <header class="ss-masthead sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-base-border shadow-sm">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between py-3 lg:h-20 gap-3">
+            <div class="ss-masthead-grid flex flex-col lg:flex-row lg:items-center lg:justify-between py-3 lg:h-20 gap-3">
                 
                 <!-- ブランドロゴ -->
                 <div class="flex items-center justify-between">
-                    <a href="#" onclick="switchView('guest'); return false;" class="flex items-center gap-3 group">
-                        <div class="w-10 h-10 rounded-2xl bg-base-terra flex items-center justify-center text-white shadow-sm group-hover:bg-base-terraDark transition">
-                            <i class="fa-solid fa-spa text-base"></i>
-                        </div>
+                    <a href="#" onclick="switchView('guest'); return false;" class="ss-brand-link flex items-center gap-3 group">
                         <div>
                             <div class="flex items-baseline gap-2">
-                                <span style="font-family: 'Cormorant Garamond', serif; font-size: 24px; line-height: 1.1; letter-spacing: 0.08em;" class="font-bold text-base-charcoal">SHARE SALON</span>
+                                <span class="ss-wordmark" lang="en">Share Salon</span>
                                 <span class="text-xs font-medium text-base-terra hidden sm:inline">シェアサロン</span>
                             </div>
-                            <span class="text-[11px] text-base-muted tracking-wider block mt-0.5">サロン特化型レンタルスペース</span>
+                            <span class="ss-brand-sub text-[11px] text-base-muted tracking-wider block mt-0.5">サロン特化型レンタルスペース</span>
                         </div>
                     </a>
 
@@ -130,21 +186,21 @@
                 </div>
 
                 <!-- 画面切り替えタブ（ピル型スイッチ） -->
-                <div class="bg-base-sand p-1.5 rounded-full flex items-center border border-base-border w-full lg:w-auto shadow-inner">
+                <div class="ss-nav bg-base-sand p-1.5 rounded-full flex items-center border border-base-border w-full lg:w-auto shadow-inner">
                     <button id="tab-guest" onclick="switchView('guest')" 
                             class="flex-1 lg:flex-initial px-4 sm:px-6 py-2.5 rounded-full text-xs sm:text-sm font-semibold transition-all duration-200 flex items-center justify-center gap-2 bg-base-terra text-white shadow-sm">
-                        <span>🔍 サロンを探す</span>
+                        <span>サロンを探す</span>
                         <span class="hidden sm:inline text-[11px] font-normal opacity-90">（借り手向け画面）</span>
                     </button>
                     <button id="tab-owner" onclick="switchView('owner')" 
                             class="flex-1 lg:flex-initial px-4 sm:px-6 py-2.5 rounded-full text-xs sm:text-sm font-semibold transition-all duration-200 flex items-center justify-center gap-2 text-base-muted hover:text-base-charcoal">
-                        <span>✨ スペースを掲載する</span>
+                        <span>スペースを掲載する</span>
                         <span class="hidden sm:inline text-[11px] font-normal opacity-90">（オーナー向け募集LP）</span>
                     </button>
                 </div>
 
                 <!-- オーナーログイン -->
-                <a href="/admin.html" class="self-end lg:self-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-base-border bg-white text-xs font-bold text-base-charcoal hover:bg-base-sand transition">
+                <a href="/admin.html" class="ss-login self-end lg:self-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-base-border bg-white text-xs font-bold text-base-charcoal hover:bg-base-sand transition">
                     <i class="fa-solid fa-key text-base-terra"></i>オーナーログイン
                 </a>
 
@@ -172,29 +228,20 @@
         <div id="view-guest" class="fade-in">
             
             <!-- ヒーローセクション -->
-            <section class="relative bg-base-sand overflow-hidden border-b border-base-border">
-                <!-- 背景写真＋グラデーションオーバーレイ -->
-                <div class="absolute inset-0 pointer-events-none">
-                    <img src="https://images.unsplash.com/photo-1600334089648-b0d9d3028eb2?auto=format&fit=crop&w=1920&q=80" 
-                         onerror="this.style.display='none'" 
-                         alt="落ち着いたプライベートサロン内装" class="w-full h-full object-cover object-center opacity-25">
-                    <div class="absolute inset-0 bg-gradient-to-b from-base-bg/85 via-base-sand/85 to-base-bg"></div>
-                </div>
-
-                <div class="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-14 md:pt-16 md:pb-20 text-center">
-                    <span class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/95 border border-base-border text-base-terraDark text-xs font-semibold tracking-wider mb-5 shadow-sm">
-                        <i class="fa-solid fa-sparkles text-base-terra"></i> エステサロン・美容室の空き時間活用も大歓迎
-                    </span>
-                    <h1 class="font-serif text-2xl sm:text-4xl md:text-5xl font-bold text-base-charcoal leading-snug tracking-wide mb-4">
-                        サロンの空き時間を、<br class="sm:hidden">新しい収益に。
-                    </h1>
-                    <p class="text-sm sm:text-base text-base-muted max-w-2xl mx-auto mb-9 leading-relaxed">
-                        「予約が少ない日や空き時間だけレンタルしたい」エステサロン・美容室も大歓迎。施術ベッド・タオルウォーマー完備の空間を、1時間から気軽に貸し借りできます。<br class="hidden sm:inline">
-                    
-                    </p>
-
+            <section class="ss-top" aria-labelledby="ss-top-title">
+                <div class="ss-top-inner">
+                    <div class="ss-top-story">
+                        <div class="ss-top-copy">
+                            <p class="ss-top-eyebrow" lang="en">SHARE SALON <span></span> SPACE FOR YOUR CRAFT</p>
+                            <h1 id="ss-top-title">施術にぴったりの<br>サロンを、1時間から。</h1>
+                            <p class="ss-top-intro">エステ、リラクゼーション、ネイル。<br class="ss-top-desktop">使いたい設備やエリアから、あなたの施術に合う空間を。</p>
+                        </div>
+                        <figure class="ss-top-photo">
+                            <img src="/bg3.jpg" width="1080" height="1350" fetchpriority="high" alt="自然光が差す、鏡とリネンを備えたサロンのイメージ">
+                        </figure>
+                    </div>
                     <!-- 検索バー -->
-                    <div class="bg-white p-3 sm:p-4 rounded-3xl lg:rounded-full shadow-soft border border-base-border max-w-4xl mx-auto">
+                    <div class="ss-top-search bg-white p-3 sm:p-4 rounded-3xl lg:rounded-full shadow-soft border border-base-border max-w-4xl mx-auto">
                         <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-0 items-center">
                             
                             <!-- エリア/駅名入力 -->
@@ -243,7 +290,7 @@
                     </div>
 
                     <!-- 人気エリア クイック検索チップ -->
-                    <div class="mt-5 flex flex-wrap items-center justify-center gap-2 text-xs text-base-muted">
+                    <div class="ss-top-areas mt-5 flex flex-wrap items-center justify-center gap-2 text-xs text-base-muted">
                         <span class="font-medium">注目エリア：</span>
                         <button onclick="quickArea('表参道')" class="px-3 py-1 rounded-full bg-white/90 hover:bg-white border border-base-border hover:border-base-terra transition">表参道</button>
                         <button onclick="quickArea('恵比寿')" class="px-3 py-1 rounded-full bg-white/90 hover:bg-white border border-base-border hover:border-base-terra transition">恵比寿</button>
@@ -935,20 +982,17 @@
     </main>
 
     <!-- ==================== フッター ==================== -->
-    <footer class="bg-base-charcoal text-gray-300 py-12 border-t border-base-border">
+    <footer class="ss-footer bg-base-charcoal text-gray-300 py-12 border-t border-base-border">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 pb-8 border-b border-white/10">
                 <div>
                     <div class="flex items-center gap-2.5">
-                        <div class="w-8 h-8 rounded-xl bg-base-terra flex items-center justify-center text-white text-xs">
-                            <i class="fa-solid fa-spa"></i>
-                        </div>
-                        <span class="font-en text-2xl font-bold text-white tracking-wider">SHARE SALON</span>
+                        <span class="ss-wordmark" lang="en">Share Salon</span>
                         <span class="text-xs text-gray-400">シェアサロン</span>
                     </div>
                     <p class="text-xs text-gray-400 mt-2">セラピストの独立開業とサロンの空き時間収益化をつなぐ、サロン特化型レンタルプラットフォーム</p>
                 </div>
-                <div class="flex flex-wrap gap-6 text-xs">
+                <div class="ss-footer-links flex flex-wrap gap-6 text-xs">
                     <a href="#" onclick="switchView('guest'); return false;" class="hover:text-white transition">サロンを探す</a>
                     <a href="#" onclick="switchView('owner'); return false;" class="hover:text-white transition">スペースを掲載する</a>
                     <a href="/admin.html" class="hover:text-white transition">オーナーログイン</a>
