@@ -435,7 +435,7 @@ export default {
     if (path === "/api/salons" && method === "GET") {
       try {
         const rows = await env.DB.prepare(
-          `SELECT * FROM published_salons ORDER BY id DESC`
+          `SELECT * FROM published_salons WHERE NOT (id = 23 AND name = 'Luuna') ORDER BY id DESC`
         ).all();
                 const photoRows = await env.DB.prepare(
           `SELECT salon_id, image_key FROM salon_photos ORDER BY salon_id, sort_order ASC`
